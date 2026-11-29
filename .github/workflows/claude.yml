@@ -1,0 +1,40 @@
+name: Claude Review
+
+on:
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+
+jobs:
+  claude:
+    # PR 댓글에 @claude가 있고, 저장소 관리자/멤버/협업자가 쓴 댓글일 때만 실행
+    if: |
+      contains(github.event.comment.body, '@claude') &&
+      (github.event.issue.pull_request || github.event.pull_request) &&
+      contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Create app token
+        id: app-token
+        uses: actions/create-github-app-token@v1
+        with:
+          app-id: ${{ secrets.APP_ID }}
+          private-key: ${{ secrets.APP_PRIVATE_KEY }}
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: anthropics/claude-code-action@v1
+        with:
+          github_token: ${{ steps.app-token.outputs.token }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          claude_args: |
+            --append-system-prompt "
+            모든 리뷰와 답변은 한국어로 작성한다.
+            버그, 보안 취약점, 성능 문제, 예외 처리 누락을 중심으로 본다.
+            포맷이나 네이밍 같은 사소한 스타일 지적은 하지 않는다.
+            문제마다 심각도를 [높음]/[중간]/[낮음]으로 표시하고 수정 방법을 함께 제시한다.
+            문제가 없으면 짧게 '특이사항 없음'이라고 쓴다.
+            "
